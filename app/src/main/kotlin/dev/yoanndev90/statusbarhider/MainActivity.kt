@@ -8,10 +8,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import dev.yoanndev90.statusbarhider.core.command.ShellRunner
 import dev.yoanndev90.statusbarhider.core.log.LogStore
 import dev.yoanndev90.statusbarhider.core.watcher.SystemUiWatcher
+import dev.yoanndev90.statusbarhider.hide.HideInteractor
 import dev.yoanndev90.statusbarhider.ui.shell.MainScreen
 import dev.yoanndev90.statusbarhider.ui.theme.StatusBarHiderTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 	companion object {
@@ -45,6 +49,29 @@ class MainActivity : ComponentActivity() {
 		}
 		requestNotificationPermissionIfNeeded()
 		requestBluetoothPermissionIfNeeded()
+	}
+
+	override fun onResume() {
+		super.onResume()
+		repairHideAfterUnlock()
+	}
+
+	/**
+	 * A third-party app's own `send-disable-flag` can replace our record shortly
+	 * after unlock (docs/limitations.md). The overlay service repairs that from
+	 * ACTION_USER_PRESENT, but only while the custom bar runs; opening the app is
+	 * the other moment the user sees the state, so repair it here too - one
+	 * `dumpsys` read, and a re-apply only when our flags are actually gone.
+	 */
+	private fun repairHideAfterUnlock() {
+		if (!HideInteractor.isHidden(this)) return
+		if (!ShellRunner.granted()) return
+		lifecycleScope.launch {
+			if (HideInteractor.isApplied(this@MainActivity)) return@launch
+			// On the process scope: leaving the app must not cancel a sequence
+			// half-way through.
+			HideInteractor.hideLogged(application, hide = true, label = "Re-applying hide after unlock...")
+		}
 	}
 
 	override fun onDestroy() {
