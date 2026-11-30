@@ -36,7 +36,9 @@ class OverlayPrefsRepository private constructor(
 	private val _state = MutableStateFlow(OverlayPrefs.load(app))
 	val state: StateFlow<OverlayPrefs> = _state.asStateFlow()
 
-	private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	// One lane: writes are serialized by the dispatcher instead of by the
+	// repository monitor, so a slider frame never waits for the JSON write.
+	private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 	private var persistJob: Job? = null
 	private var persistVersion = 0
 
@@ -70,9 +72,10 @@ class OverlayPrefsRepository private constructor(
 		persistJob =
 			persistScope.launch {
 				delay(PERSIST_DEBOUNCE_MS)
-				synchronized(this@OverlayPrefsRepository) {
-					if (version == persistVersion) OverlayPrefs.save(app, value)
-				}
+				// Version check under the monitor, serialization outside it: the
+				// single lane above already keeps two writes from overlapping.
+				val newest = synchronized(this@OverlayPrefsRepository) { version == persistVersion }
+				if (newest) OverlayPrefs.save(app, value)
 			}
 	}
 
