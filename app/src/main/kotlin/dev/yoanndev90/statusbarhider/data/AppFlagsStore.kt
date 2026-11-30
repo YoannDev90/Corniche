@@ -51,6 +51,17 @@ class AppFlagsStore private constructor(
 		prefs().edit().putBoolean(KEY_SETUP_DONE, done).apply()
 	}
 
+	/**
+	 * True when the user let the sister build read this build's settings blob.
+	 * Off by default: the provider is exported, so this consent is what stops an
+	 * app that merely took the sibling package name from pulling the settings.
+	 */
+	fun siblingSyncAllowed(): Boolean = prefs().getBoolean(KEY_SIBLING_SYNC, false)
+
+	fun setSiblingSyncAllowed(allowed: Boolean) {
+		prefs().edit().putBoolean(KEY_SIBLING_SYNC, allowed).apply()
+	}
+
 	/** Secret the external control API is gated on (see [dev.yoanndev90.statusbarhider.control.ControlAuth]). */
 	@Synchronized
 	fun controlToken(): String {
@@ -68,6 +79,7 @@ class AppFlagsStore private constructor(
 	companion object {
 		private const val KEY_SETUP_DONE = "setup_done"
 		private const val KEY_CONTROL_TOKEN = "control_token"
+		private const val KEY_SIBLING_SYNC = "sibling_sync_allowed"
 
 		@Volatile
 		private var instance: AppFlagsStore? = null

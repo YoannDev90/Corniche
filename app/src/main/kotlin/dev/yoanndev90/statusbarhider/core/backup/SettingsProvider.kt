@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import androidx.core.net.toUri
+import dev.yoanndev90.statusbarhider.data.AppFlagsStore
 
 /**
  * Serves this install's settings blob to the sister build (debug <-> release).
@@ -15,8 +16,10 @@ import androidx.core.net.toUri
  * with a different key, so `exported=false` and a signature permission would
  * both lock it out. The gate lives in [call]: only the sister package or the
  * [SuccessorBuild] - both resolved by the system from the caller's UID, not
- * forgeable - get an answer. The blob itself is the file export, which never
- * carries the control-API token (see [SettingsBackup.export]).
+ * forgeable - get an answer, and only while the user allowed sharing in this
+ * build's Backup settings ([AppFlagsStore.siblingSyncAllowed]). The blob itself
+ * is the file export, which never carries the control-API token (see
+ * [SettingsBackup.export]).
  */
 class SettingsProvider : ContentProvider() {
 	override fun onCreate(): Boolean = true
@@ -36,6 +39,14 @@ class SettingsProvider : ContentProvider() {
 			)
 		}
 		require(method == METHOD_EXPORT) { "Unknown method '$method'" }
+		// The caller gate only says *which* package asked; the user still has to
+		// allow it. Without this, installing an app under the sibling name was
+		// enough to read every setting.
+		if (!AppFlagsStore.getInstance(app).siblingSyncAllowed()) {
+			throw SecurityException(
+				"Sharing this build's settings is off. Turn on \"Allow the sister build to read my settings\" in its Backup settings."
+			)
+		}
 		return Bundle().apply { putString(KEY_BLOB, SettingsBackup.export(app)) }
 	}
 

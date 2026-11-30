@@ -10,14 +10,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yoanndev90.statusbarhider.R
+import dev.yoanndev90.statusbarhider.data.AppFlagsStore
 import dev.yoanndev90.statusbarhider.ui.components.SettingAction
 import dev.yoanndev90.statusbarhider.ui.components.SettingGroup
+import dev.yoanndev90.statusbarhider.ui.components.SettingSwitch
 import dev.yoanndev90.statusbarhider.ui.components.SettingsScreen
 import dev.yoanndev90.statusbarhider.ui.screens.status.StatusViewModel
 import dev.yoanndev90.statusbarhider.ui.state.HandlePrefsEvents
@@ -30,6 +33,9 @@ fun BackupScreen(vm: StatusViewModel) {
 	val importOkToast = stringResource(R.string.toast_import_ok)
 	val sisterLabel by vm.sisterLabel.collectAsStateWithLifecycle()
 	var showSisterDialog by rememberSaveable { mutableStateOf(false) }
+	// The serving side of the pull: the provider refuses the blob until this is on.
+	val flags = remember { AppFlagsStore.getInstance(context) }
+	var allowSisterSync by remember { mutableStateOf(flags.siblingSyncAllowed()) }
 	var showResetDialog by rememberSaveable { mutableStateOf(false) }
 	// Backup I/O (file + provider stream) runs in the ViewModel's scope: leaving
 	// the screen must not cancel a write half-way through.
@@ -59,6 +65,16 @@ fun BackupScreen(vm: StatusViewModel) {
 				// Only offered when the other build (debug <-> release) is installed too.
 				sisterLabel?.let {
 					SettingAction(R.drawable.ic_sync, R.string.action_import_sister) { showSisterDialog = true }
+					SettingSwitch(
+						icon = R.drawable.ic_sync,
+						label = R.string.sibling_sync_allow,
+						subtitle = R.string.sibling_sync_allow_sub,
+						checked = allowSisterSync,
+						onCheckedChange = {
+							allowSisterSync = it
+							flags.setSiblingSyncAllowed(it)
+						}
+					)
 				}
 			}
 		}

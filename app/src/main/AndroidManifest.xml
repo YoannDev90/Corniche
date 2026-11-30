@@ -118,7 +118,8 @@
              with a different key, so exported="false" and a signature
              permission would both lock it out. SettingsProvider.call only
              answers the sister package, which the system derives from the
-             caller's UID and cannot be forged. -->
+             caller's UID and cannot be forged, and only while the user
+             allowed sharing in this build's Backup settings. -->
         <provider
             android:name="dev.yoanndev90.statusbarhider.core.backup.SettingsProvider"
             android:authorities="${applicationId}.settingsprovider"

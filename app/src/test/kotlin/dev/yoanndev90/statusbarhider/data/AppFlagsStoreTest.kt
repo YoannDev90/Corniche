@@ -28,6 +28,11 @@ class AppFlagsStoreTest {
 	}
 
 	@Test
+	fun `the sibling consent flag is not a spec either`() {
+		assertTrue(AppFlagSpecs.all.none { it.key.contains("sibling") })
+	}
+
+	@Test
 	fun `the setup flag round-trips through its spec`() {
 		val spec = AppFlagSpecs.setupDone
 		assertEquals(false, spec.default)
