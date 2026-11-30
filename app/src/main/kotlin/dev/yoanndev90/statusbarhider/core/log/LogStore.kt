@@ -27,6 +27,12 @@ import java.util.Locale
 object LogStore {
 	private const val TAG = "LogStore"
 	private const val MAX_LINES = 500
+
+	/**
+	 * The file may hold twice the in-memory cap before it is rewritten: trimming
+	 * per line would put back the O(history) write that appending removes.
+	 */
+	private const val TRIM_AT_LINES = MAX_LINES * 2
 	private const val FILE_NAME = "statusbarhider.log"
 
 	private val lock = Any()
@@ -40,39 +46,48 @@ object LogStore {
 	private val _lines = MutableStateFlow<List<String>>(emptyList())
 	val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
+	/** The mirror file, created on first use; guarded by [lock] while it is created. */
 	@Volatile
-	private var loaded = false
+	private var logFile: LogFile? = null
 
 	/**
 	 * Appends a line (prefixed with the time) and mirrors it to the log file.
 	 *
 	 * The caller only ever touches memory: UI callers append from the main
 	 * thread (selectOem, setOverlayEnabled...), and the disk half - loading a
-	 * previous session and rewriting the file - belongs to [ioScope], where the
-	 * last writer still dumps the full history.
+	 * previous session and appending one line - belongs to [ioScope], a single
+	 * lane, so appends cannot interleave and only an occasional trim rewrites
+	 * the file.
 	 */
 	fun append(
 		context: Context,
 		line: String
 	) {
 		val app = context.applicationContext
-		synchronized(lock) {
-			// timeFormat is a shared SimpleDateFormat and append() is reached
-			// from both the main thread and Dispatchers.IO: format under the lock.
-			val stamped = "${timeFormat.format(Date())} $line"
-			val next = _lines.value + stamped
-			_lines.value = if (next.size > MAX_LINES) next.takeLast(MAX_LINES) else next
-		}
+		val stamped =
+			synchronized(lock) {
+				// timeFormat is a shared SimpleDateFormat and append() is reached
+				// from both the main thread and Dispatchers.IO: format under the lock.
+				val next = "${timeFormat.format(Date())} $line"
+				val lines = _lines.value + next
+				_lines.value = if (lines.size > MAX_LINES) lines.takeLast(MAX_LINES) else lines
+				next
+			}
 		ioScope.launch {
-			synchronized(lock) { ensureLoadedLocked(app) }
-			mirror(app)
+			val file = synchronized(lock) { ensureLoadedLocked(app) }
+			try {
+				file.append(stamped)
+				if (file.lineCount > TRIM_AT_LINES) file.rewrite(synchronized(lock) { _lines.value })
+			} catch (e: Exception) {
+				Log.w(TAG, "Failed to write log file", e)
+			}
 		}
 	}
 
 	/**
 	 * Like [append], but drops repeats of [key]. Polling call sites rethrow
-	 * the same failure every cycle, and mirroring rewrites the whole file per
-	 * line, so repeating would grow the log quadratically.
+	 * the same failure every cycle, and every accepted line touches the file,
+	 * so repeating would only churn it.
 	 */
 	fun appendOnce(
 		context: Context,
@@ -123,41 +138,26 @@ object LogStore {
 
 	private fun dir(context: Context): File = File(context.cacheDir, "logs")
 
-	private fun ensureLoadedLocked(context: Context) {
-		if (loaded) return
-		loaded = true
+	private fun ensureLoadedLocked(context: Context): LogFile {
+		logFile?.let { return it }
+		val file = LogFile(file(context))
+		logFile = file
 		val stored =
 			try {
-				val file = file(context)
-				if (file.isFile) {
-					file
-						.readText()
-						.lineSequence()
-						.filter { it.isNotEmpty() }
-						.toList()
-				} else {
-					emptyList()
-				}
+				file.read()
 			} catch (e: Exception) {
 				Log.w(TAG, "Failed to read log file", e)
 				emptyList()
 			}
 		_lines.value = if (stored.size > MAX_LINES) stored.takeLast(MAX_LINES) else stored
-	}
-
-	/**
-	 * Rewrites the file from the current snapshot. The copy is taken under
-	 * [lock] - so it never races a concurrent load - but the write itself runs
-	 * outside it, leaving no disk I/O behind the callers' critical section.
-	 */
-	private fun mirror(context: Context) {
-		val text = synchronized(lock) { _lines.value.joinToString("\n") } + "\n"
-		try {
-			val file = file(context)
-			file.parentFile?.mkdirs()
-			file.writeText(text)
-		} catch (e: Exception) {
-			Log.w(TAG, "Failed to write log file", e)
+		// A file left oversized by an older build is trimmed once, here.
+		if (stored.size > MAX_LINES) {
+			try {
+				file.rewrite(_lines.value)
+			} catch (e: Exception) {
+				Log.w(TAG, "Failed to trim log file", e)
+			}
 		}
+		return file
 	}
 }
