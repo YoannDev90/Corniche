@@ -58,13 +58,21 @@ internal class OverlayPoller(
 	 */
 	fun rearmIfChanged() {
 		val next = plan
-		val changed = PollPlanner.changedLoops(armed, next)
+		val toArm = PollPlanner.loopsToArm(armed, next, runningLoops())
 		armed = next
-		if (PollPlanner.Loop.BANDWIDTH in changed) scheduleBandwidth()
-		if (PollPlanner.Loop.BURN_IN in changed) scheduleBurnIn()
-		if (PollPlanner.Loop.FOREGROUND in changed) scheduleForegroundPoll()
-		if (PollPlanner.Loop.MOBILE in changed) scheduleMobile()
+		if (PollPlanner.Loop.BANDWIDTH in toArm) scheduleBandwidth()
+		if (PollPlanner.Loop.BURN_IN in toArm) scheduleBurnIn()
+		if (PollPlanner.Loop.FOREGROUND in toArm) scheduleForegroundPoll()
+		if (PollPlanner.Loop.MOBILE in toArm) scheduleMobile()
 	}
+
+	private fun runningLoops(): Set<PollPlanner.Loop> =
+		buildSet {
+			if (bandwidthJob?.isActive == true) add(PollPlanner.Loop.BANDWIDTH)
+			if (burnInJob?.isActive == true) add(PollPlanner.Loop.BURN_IN)
+			if (foregroundJob?.isActive == true) add(PollPlanner.Loop.FOREGROUND)
+			if (mobileJob?.isActive == true) add(PollPlanner.Loop.MOBILE)
+		}
 
 	/** Drops every loop. The screen-off path uses it; destroy cancels the scope. */
 	fun cancelAll() {

@@ -109,4 +109,22 @@ class PollPlannerTest {
 			PollPlanner.changedLoops(on, screenOff)
 		)
 	}
+
+	@Test
+	fun `a wanted loop that is not running is armed even when the plan did not change`() {
+		val plan = PollPlanner.plan(everythingOn(), screenOn = true)
+		val all = setOf(PollPlanner.Loop.BANDWIDTH, PollPlanner.Loop.MOBILE, PollPlanner.Loop.FOREGROUND, PollPlanner.Loop.BURN_IN)
+
+		assertEquals(all, PollPlanner.loopsToArm(plan, plan, running = emptySet()))
+		assertTrue(PollPlanner.loopsToArm(plan, plan, running = all).isEmpty())
+	}
+
+	@Test
+	fun `only the loop that died is brought back`() {
+		val plan = PollPlanner.plan(everythingOn(), screenOn = true)
+		assertEquals(
+			setOf(PollPlanner.Loop.MOBILE, PollPlanner.Loop.FOREGROUND, PollPlanner.Loop.BURN_IN),
+			PollPlanner.loopsToArm(plan, plan, running = setOf(PollPlanner.Loop.BANDWIDTH))
+		)
+	}
 }

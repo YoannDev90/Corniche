@@ -66,4 +66,24 @@ object PollPlanner {
 			if (previous?.foreground != next.foreground) add(Loop.FOREGROUND)
 			if (previous?.burnIn != next.burnIn) add(Loop.BURN_IN)
 		}
+
+	/**
+	 * Loops to arm now: the ones whose plan changed, plus any wanted loop that is
+	 * not running. The second half covers what the plan cannot express - the
+	 * foreground loop stays idle while usage access is missing, and a loop can end
+	 * on a condition it re-reads itself - so a later emission can bring it back
+	 * instead of leaving it dead until the next screen cycle.
+	 */
+	fun loopsToArm(
+		previous: Plan?,
+		next: Plan,
+		running: Set<Loop>
+	): Set<Loop> =
+		buildSet {
+			addAll(changedLoops(previous, next))
+			if (next.bandwidth && Loop.BANDWIDTH !in running) add(Loop.BANDWIDTH)
+			if (next.mobile && Loop.MOBILE !in running) add(Loop.MOBILE)
+			if (next.foreground && Loop.FOREGROUND !in running) add(Loop.FOREGROUND)
+			if (next.burnIn && Loop.BURN_IN !in running) add(Loop.BURN_IN)
+		}
 }
