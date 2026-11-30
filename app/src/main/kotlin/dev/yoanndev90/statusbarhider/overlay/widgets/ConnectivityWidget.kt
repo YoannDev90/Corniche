@@ -24,6 +24,19 @@ internal fun cellularTypeLabel(sims: List<SimStatus>): String =
 	(sims.firstOrNull { it.isData } ?: sims.firstOrNull())?.type.orEmpty()
 
 /**
+ * What the cellular block writes next to the glyphs: the generation when the
+ * platform reported one, no text at all when there is signal but no type to
+ * name (the bars carry the meaning then), and [noSignal] when nothing could
+ * be read - never a made-up "4G", which would fake a network that is not
+ * there. Pure so the fallbacks stay unit-testable.
+ */
+internal fun cellularLabel(sims: List<SimStatus>, noSignal: String): String {
+	val type = cellularTypeLabel(sims)
+	if (type.isNotEmpty()) return type
+	return if (sims.any { it.level >= 0 }) "" else noSignal
+}
+
+/**
  * One connectivity icon: visible while its toggle is on, the underlying state
  * applies, and airplane mode has not silenced its radio.
  */
@@ -86,7 +99,8 @@ internal fun ConnectivityWidget(
 				// data SIM's real network type - the split AOSP uses, so a dual
 				// SIM bar stays as narrow as it can. A level the platform never
 				// reported (-1) keeps the static drawable so the icon never
-				// turns into a blank.
+				// turns into a blank; when no type is known either, the label
+				// says so instead of inventing a "4G".
 				state.sims.forEach { sim ->
 					if (sim.level >= 0) {
 						SignalIcon(sim.level, fg, stringResource(R.string.cd_signal_level_sim, sim.slot, sim.level))
@@ -94,12 +108,15 @@ internal fun ConnectivityWidget(
 						IconImage(indicator.icon, stringResource(indicator.label), fg)
 					}
 				}
-				Text(
-					text = cellularTypeLabel(state.sims).ifEmpty { "4G" },
-					fontSize = prefs.textSp(-3),
-					color = fg,
-					modifier = Modifier.padding(start = 1.dp, end = 2.dp)
-				)
+				val label = cellularLabel(state.sims, stringResource(R.string.network_no_signal))
+				if (label.isNotEmpty()) {
+					Text(
+						text = label,
+						fontSize = prefs.textSp(-3),
+						color = fg,
+						modifier = Modifier.padding(start = 1.dp, end = 2.dp)
+					)
+				}
 			} else {
 				IconImage(indicator.icon, stringResource(indicator.label), fg)
 			}

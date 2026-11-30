@@ -13,7 +13,7 @@ package dev.yoanndev90.statusbarhider.overlay.model
 data class SimStatus(
 	/** Logical slot, 1-based; the platform reports 0-based indices. */
 	val slot: Int,
-	/** Generation label like "5G" / "LTE"; empty means fall back to "4G". */
+	/** Generation label like "5G" / "LTE"; empty means the platform did not say. */
 	val type: String,
 	/** Signal level 0..4, or -1 when it could not be read. */
 	val level: Int,

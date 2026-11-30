@@ -264,24 +264,29 @@ internal class SystemIndicators(
 			.getSystemService(TelephonyManager::class.java)
 			?.let { if (subId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID) it else it.createForSubscriptionId(subId) }
 
-	/** Network generation label like Dragon's getMobileDataStatus (LTE/5G/3G/2G). */
+	/**
+	 * Network generation label like Dragon's getMobileDataStatus (LTE/5G/3G/2G),
+	 * or "" when the platform does not say: no phone-state permission, no
+	 * telephony service, or a type the table does not know. The bar must not
+	 * invent a "4G" here - an empty answer reaches the widget, which renders
+	 * "No signal" or no label at all instead of a fake generation.
+	 */
 	private fun mobileTypeLabel(subId: Int): String {
 		// READ_BASIC_PHONE_STATE is install-time (API 29+); older devices keep
-		// the dangerous READ_PHONE_STATE unrequested and fall back to "4G".
+		// the dangerous READ_PHONE_STATE unrequested and answer "".
 		val allowed =
 			context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED ||
 				context.checkSelfPermission(Manifest.permission.READ_BASIC_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-		if (!allowed) return "4G"
+		if (!allowed) return ""
 		return try {
-			val tm = telephonyFor(subId) ?: return "4G"
+			val tm = telephonyFor(subId) ?: return ""
 			// The data radio is the one the label is about; the voice radio only
 			// fills in when the modem reports no usable data type (IWLAN, lag).
 			networkTypeLabel(tm.dataNetworkType)
 				.ifEmpty { networkTypeLabel(tm.voiceNetworkType) }
-				.ifEmpty { "4G" }
 		} catch (e: Exception) {
 			warn("mobileTypeLabel", e)
-			"4G"
+			""
 		}
 	}
 
@@ -402,7 +407,7 @@ internal class SystemIndicators(
 /**
  * Generation label for one [TelephonyManager] NETWORK_TYPE_* value, or "" when
  * the platform reports no usable type so the caller can fall back (voice radio
- * first, "4G" last).
+ * first, no label last).
  *
  * The CDMA / iDEN constants are deprecated as the networks retire, but a modem
  * still reports them and the bar must not mislabel a 2G cell as "4G".

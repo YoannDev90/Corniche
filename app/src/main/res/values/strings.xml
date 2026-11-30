@@ -430,4 +430,8 @@
     <!-- Logs-tab empty-state hint (UI). Log *lines* themselves are hardcoded
          English on purpose - see CONTRIBUTING.md, "Strings vs logs". -->
     <string name="log_empty">No output yet - run a command first.</string>
+
+    <!-- Cellular label on the bar when neither the network type nor the
+         signal level could be read: never fake a generation instead. -->
+    <string name="network_no_signal">No signal</string>
 </resources>
