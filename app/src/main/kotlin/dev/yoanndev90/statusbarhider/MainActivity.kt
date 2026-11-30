@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import dev.yoanndev90.statusbarhider.core.command.ShellRunner
 import dev.yoanndev90.statusbarhider.core.log.LogStore
+import dev.yoanndev90.statusbarhider.core.notif.ShizukuWatch
 import dev.yoanndev90.statusbarhider.core.watcher.SystemUiWatcher
 import dev.yoanndev90.statusbarhider.hide.HideInteractor
 import dev.yoanndev90.statusbarhider.ui.shell.MainScreen
@@ -42,6 +43,8 @@ class MainActivity : ComponentActivity() {
 		// Persisted lines (from a previous run, or a boot auto-hide) are shown too.
 		LogStore.ensureLoadedAsync(this)
 		SystemUiWatcher.start(this, this)
+		// The hide outlives the app: warn if the binder it depends on dies.
+		ShizukuWatch.start(this)
 		setContent {
 			StatusBarHiderTheme {
 				MainScreen()

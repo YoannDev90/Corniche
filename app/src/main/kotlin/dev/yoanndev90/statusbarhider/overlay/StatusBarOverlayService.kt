@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.yoanndev90.statusbarhider.core.command.ShellRunner
 import dev.yoanndev90.statusbarhider.core.log.LogStore
+import dev.yoanndev90.statusbarhider.core.notif.ShizukuWatch
 import dev.yoanndev90.statusbarhider.core.settings.OverlayPrefs
 import dev.yoanndev90.statusbarhider.core.usage.UsageAccess
 import dev.yoanndev90.statusbarhider.core.watcher.SystemUiWatcher
@@ -265,6 +266,7 @@ class StatusBarOverlayService :
 
 	override fun onCreate() {
 		super.onCreate()
+		ShizukuWatch.start(this)
 		// window.sync() needs the stored prefs (lock screen / touchability flags)
 		// and the initial lock state; the flow below keeps them up to date afterwards.
 		prefs = prefsRepo.state.value

@@ -375,6 +375,9 @@
 
     <!-- Test notification (Style tab) -->
     <string name="test_notif_channel">Tests</string>
+    <string name="shizuku_dead_channel">Alerts</string>
+    <string name="shizuku_dead_title">Status bar is hidden</string>
+    <string name="shizuku_dead_text">Shizuku stopped, so the bar cannot be restored until it is back. Start Shizuku, then restore from the app.</string>
     <string name="test_notif_title">Corniche</string>
     <string name="test_notif_text">Test - progress at 42%</string>
     <string name="clipboard_label">Corniche logs</string>
