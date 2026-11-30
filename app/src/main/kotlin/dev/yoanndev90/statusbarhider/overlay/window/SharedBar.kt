@@ -18,6 +18,9 @@ internal object SharedBar {
 	/** True while the bar is detached because a blacklisted app is up front. */
 	val suppressed: MutableState<Boolean> = mutableStateOf(false)
 
+	/** Package that held the bar down; set with [suppressed], cleared when it lifts. */
+	val suppressedBy: MutableState<String?> = mutableStateOf(null)
+
 	/**
 	 * True while the accessibility service hosts the bar window. The regular
 	 * service then keeps its own window down - two bars would stack - and

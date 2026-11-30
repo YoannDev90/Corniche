@@ -519,7 +519,9 @@ class StatusBarOverlayService :
 	private suspend fun updateSuppressed() {
 		// UsageStats queries are binder IPC: off the 2s poll's main thread.
 		val pkg = withContext(Dispatchers.IO) { UsageAccess.foregroundPackage(applicationContext) } ?: return
-		setSuppressedState(pkg in prefs.hiddenApps)
+		val blocked = pkg in prefs.hiddenApps
+		SharedBar.suppressedBy.value = if (blocked) pkg else null
+		setSuppressedState(blocked)
 	}
 
 	/**
@@ -548,6 +550,7 @@ class StatusBarOverlayService :
 	 * still take touch space and paint its background over the app.
 	 */
 	private fun setSuppressedState(value: Boolean) {
+		if (!value) SharedBar.suppressedBy.value = null
 		if (suppressed == value) return
 		suppressed = value
 		syncWindowAttachment()

@@ -30,6 +30,14 @@
     <string name="home_value_ready">Ready</string>
     <string name="home_value_visible">Visible</string>
     <string name="home_value_hidden">Hidden</string>
+    <string name="bar_issue_overlay_permission">Overlay permission missing: the bar cannot be drawn.</string>
+    <string name="bar_issue_disabled">Off - turn the custom bar on.</string>
+    <string name="bar_issue_suppressed">Hidden - %1$s is on the hidden-apps list.</string>
+    <string name="bar_issue_suppressed_unknown">this app</string>
+    <string name="bar_issue_lock_screen">Hidden - the lock screen shows the system bar.</string>
+    <string name="bar_issue_screen_off">Hidden while the screen is off.</string>
+    <string name="bar_issue_not_attached">On, but not on screen - turn the bar off and on again.</string>
+    <string name="bar_issue_usage_access">Usage access missing: the hidden-apps list is inactive.</string>
     <string name="home_shizuku_waiting">Waiting for authorization</string>
     <string name="home_shizuku_off">Not running</string>
 

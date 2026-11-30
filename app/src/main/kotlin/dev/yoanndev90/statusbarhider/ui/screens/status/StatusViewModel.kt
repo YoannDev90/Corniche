@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.NameNotFoundException
 import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.viewModelScope
 import dev.yoanndev90.statusbarhider.core.backup.SettingsBackup
@@ -12,12 +14,17 @@ import dev.yoanndev90.statusbarhider.core.backup.SettingsBackupException
 import dev.yoanndev90.statusbarhider.core.backup.SettingsProvider
 import dev.yoanndev90.statusbarhider.core.backup.SisterBuild
 import dev.yoanndev90.statusbarhider.core.command.ShellRunner
+import dev.yoanndev90.statusbarhider.core.usage.UsageAccess
 import dev.yoanndev90.statusbarhider.data.OemRepository
 import dev.yoanndev90.statusbarhider.data.ShizukuRepository
 import dev.yoanndev90.statusbarhider.data.ShizukuState
 import dev.yoanndev90.statusbarhider.hide.HideInteractor
 import dev.yoanndev90.statusbarhider.overlay.OverlayController
 import dev.yoanndev90.statusbarhider.overlay.StatusBarOverlayService
+import dev.yoanndev90.statusbarhider.overlay.window.BarDiagnosis
+import dev.yoanndev90.statusbarhider.overlay.window.BarFacts
+import dev.yoanndev90.statusbarhider.overlay.window.BarIssue
+import dev.yoanndev90.statusbarhider.overlay.window.SharedBar
 import dev.yoanndev90.statusbarhider.ui.state.PrefsViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
@@ -68,6 +76,7 @@ class StatusViewModel(
 			_sisterLabel.value = withContext(Dispatchers.IO) { SisterBuild.installedLabel(application) }
 			_shizukuVersion.value = withContext(Dispatchers.IO) { shizukuVersionLabel(application) }
 		}
+		viewModelScope.launch { refreshBarGrants() }
 	}
 
 	/** Computed once per session, like the sister label; the PM caches the answer. */
@@ -104,13 +113,93 @@ class StatusViewModel(
 	/** Custom bar: the overlay window's real attachment, straight from the service. */
 	val customBarVisible: StateFlow<Boolean> = StatusBarOverlayService.visible
 
+	private data class BarRuntime(
+		val locked: Boolean,
+		val screenOn: Boolean,
+		val suppressed: Boolean,
+		val suppressedBy: String?
+	)
+
+	private val overlayAllowed = MutableStateFlow(true)
+	private val usageAccess = MutableStateFlow(true)
+
+	/** Locked / screen-on / suppression live in the Compose state the services write. */
+	private val barRuntime =
+		snapshotFlow {
+			BarRuntime(
+				locked = SharedBar.barState.value.locked,
+				screenOn = SharedBar.barState.value.screenOn,
+				suppressed = SharedBar.suppressed.value,
+				suppressedBy = SharedBar.suppressedBy.value
+			)
+		}
+
+	private val appLabels = ConcurrentHashMap<String, String>()
+
+	/**
+	 * "Why is the bar not on screen?", for the Home card. The two grants are
+	 * re-read on resume ([refreshSystemBarState]): they change in other screens.
+	 * [BarIssue.Disabled] is left out - the card already offers "Show custom bar".
+	 */
+	internal val barIssue: StateFlow<BarIssue?> =
+		combine(
+			prefs,
+			StatusBarOverlayService.visible,
+			barRuntime,
+			overlayAllowed,
+			usageAccess
+		) { current, visible, runtime, overlay, usage ->
+			BarDiagnosis
+				.diagnose(
+					BarFacts(
+						enabled = current.enabled,
+						overlayAllowed = overlay,
+						visible = visible,
+						suppressed = runtime.suppressed,
+						suppressedBy = runtime.suppressedBy?.let { appLabel(it) },
+						locked = runtime.locked,
+						showOnLockScreen = current.showOnLockScreen,
+						screenOn = runtime.screenOn,
+						hideBarInApps = current.hideBarInApps,
+						hiddenAppsEmpty = current.hiddenApps.isEmpty(),
+						usageAccessGranted = usage
+					)
+				)?.takeIf { it != BarIssue.Disabled }
+		}.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+	/** Blacklisted packages are few: resolving each label once is enough. */
+	private suspend fun appLabel(pkg: String): String {
+		appLabels[pkg]?.let { return it }
+		val label =
+			withContext(Dispatchers.IO) {
+				try {
+					val pm = getApplication<Application>().packageManager
+					pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+				} catch (ignore: NameNotFoundException) {
+					pkg
+				}
+			}
+		appLabels[pkg] = label
+		return label
+	}
+
 	/**
 	 * Re-reads the hide state from the shell. Home calls it on every resume
 	 * and on the falling edge of [ShellRunner.busy] - the moment a command
 	 * run has finished writing the state it claims.
 	 */
 	fun refreshSystemBarState() {
-		viewModelScope.launch { _systemBarHidden.value = HideInteractor.readHidden(getApplication()) }
+		viewModelScope.launch {
+			_systemBarHidden.value = HideInteractor.readHidden(getApplication())
+			refreshBarGrants()
+		}
+	}
+
+	/** The two grants that can block the bar silently; both are AppOps reads. */
+	private suspend fun refreshBarGrants() {
+		val app = getApplication<Application>()
+		overlayAllowed.value = withContext(Dispatchers.IO) { Settings.canDrawOverlays(app) }
+		usageAccess.value = withContext(Dispatchers.IO) { UsageAccess.granted(app) }
 	}
 
 	fun applyHide() {

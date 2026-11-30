@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yoanndev90.statusbarhider.R
 import dev.yoanndev90.statusbarhider.core.command.ShellRunner
 import dev.yoanndev90.statusbarhider.data.ShizukuState
+import dev.yoanndev90.statusbarhider.overlay.window.BarIssue
 import dev.yoanndev90.statusbarhider.ui.components.SettingAction
 import dev.yoanndev90.statusbarhider.ui.components.SettingGroup
 import dev.yoanndev90.statusbarhider.ui.components.SettingsScreen
@@ -77,6 +78,7 @@ fun HomeScreen(
 	}
 	val hidden by vm.systemBarHidden.collectAsStateWithLifecycle()
 	val customBarVisible by vm.customBarVisible.collectAsStateWithLifecycle()
+	val barIssue by vm.barIssue.collectAsStateWithLifecycle()
 	// suspend, so it cannot sit inside remember { }: the read goes to the shell.
 	LaunchedEffect(refreshTick) { vm.refreshSystemBarState() }
 
@@ -117,6 +119,15 @@ fun HomeScreen(
 					value = stringResource(if (customBarVisible) R.string.home_value_visible else R.string.home_value_hidden),
 					color = if (customBarVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
 				)
+				// The reason, when there is one: the logs know it, the card should too.
+				barIssue?.let { issue ->
+					Text(
+						text = barIssueText(issue),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(start = 20.dp, bottom = 4.dp)
+					)
+				}
 				if (customBarVisible) {
 					SettingAction(R.drawable.ic_visibility_off, R.string.action_hide_custom_bar) { vm.setOverlayEnabled(false) }
 				} else {
@@ -230,3 +241,20 @@ private fun StatusDot(
 				.background(color = color, shape = CircleShape)
 	)
 }
+
+/** One sentence per [BarIssue]; the app name is resolved by the ViewModel. */
+@Composable
+private fun barIssueText(issue: BarIssue): String =
+	when (issue) {
+		BarIssue.OverlayPermissionMissing -> stringResource(R.string.bar_issue_overlay_permission)
+		BarIssue.Disabled -> stringResource(R.string.bar_issue_disabled)
+		is BarIssue.SuppressedByApp ->
+			stringResource(
+				R.string.bar_issue_suppressed,
+				issue.app ?: stringResource(R.string.bar_issue_suppressed_unknown)
+			)
+		BarIssue.LockScreenShowsSystemBar -> stringResource(R.string.bar_issue_lock_screen)
+		BarIssue.ScreenOff -> stringResource(R.string.bar_issue_screen_off)
+		BarIssue.NotAttached -> stringResource(R.string.bar_issue_not_attached)
+		BarIssue.UsageAccessMissing -> stringResource(R.string.bar_issue_usage_access)
+	}
