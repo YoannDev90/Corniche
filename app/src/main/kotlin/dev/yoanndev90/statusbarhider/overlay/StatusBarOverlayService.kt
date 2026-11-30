@@ -97,10 +97,11 @@ class StatusBarOverlayService :
 		private val _visible = MutableStateFlow(false)
 
 		/**
-		 * True while the overlay window is attached: the bar the user can
-		 * actually see. Deliberately not the persisted `enabled` flag, which
-		 * keeps claiming a bar after the system killed the service - a screen
-		 * showing the state must answer "is it up", not "was it asked for".
+		 * True while the bar is on screen: the window is attached (or the a11y
+		 * host draws its own) and the screen is on. Deliberately not the persisted
+		 * `enabled` flag, which keeps claiming a bar after the system killed the
+		 * service - a screen showing the state must answer "is it up", not "was
+		 * it asked for".
 		 */
 		val visible: StateFlow<Boolean> = _visible.asStateFlow()
 
@@ -536,8 +537,10 @@ class StatusBarOverlayService :
 		val hosted = SharedBar.a11yHost.value
 		window.sync(show && !hosted)
 		// "Visible" describes the bar on screen, not the bar that was asked for:
-		// the a11y host draws its own window, otherwise ours must have attached.
-		_visible.value = show && (hosted || window.view != null)
+		// the a11y host draws its own window, otherwise ours must have attached -
+		// and nothing is drawn while the screen is off, even though the window
+		// stays attached for the lock screen.
+		_visible.value = show && barState.screenOn && (hosted || window.view != null)
 	}
 
 	/**
