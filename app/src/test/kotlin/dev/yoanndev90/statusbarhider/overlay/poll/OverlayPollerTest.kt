@@ -1,24 +1,20 @@
 package dev.yoanndev90.statusbarhider.overlay.poll
 
 import dev.yoanndev90.statusbarhider.core.settings.OverlayPrefs
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The arming/cancelling side of [OverlayPoller], against a fake [PollHost].
- *
- * The loops tick immediately on launch, so a tick count is a direct witness of
- * "was this loop (re)started?". Delays are the production ones (1 s / 2 s), so
- * the assertions stay well inside one period.
+ * The arming/cancelling side of [OverlayPoller], against a fake [PollHost], on
+ * virtual time: every loop ticks immediately on launch, so a tick count says
+ * whether a loop was (re)started, and the periods are driven by `advanceTimeBy`
+ * instead of wall-clock waits.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OverlayPollerTest {
 	private class FakeHost(
 		override var currentPrefs: OverlayPrefs,
@@ -59,65 +55,53 @@ class OverlayPollerTest {
 
 	@Test
 	fun `the foreground loop is armed once usage access is granted`() =
-		runBlocking {
+		runTest {
 			val host = FakeHost(prefs(), isScreenOn = true, usageAccessGranted = false)
-			val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-			try {
-				val poller = OverlayPoller(scope, host)
-				poller.rearmIfChanged()
-				delay(100)
-				assertEquals("no loop may run without usage access", 0, host.foregroundTicks)
+			val poller = OverlayPoller(backgroundScope, host)
 
-				// The plan did not change: only the gate did. The loop must come back.
-				host.usageAccessGranted = true
-				poller.rearmIfChanged()
-				withTimeout(2_000) {
-					while (host.foregroundTicks == 0) delay(5)
-				}
-				assertTrue(host.foregroundTicks >= 1)
-			} finally {
-				scope.cancel()
-			}
+			poller.rearmIfChanged()
+			runCurrent()
+			assertEquals("no loop may run without usage access", 0, host.foregroundTicks)
+
+			// The plan did not change: only the gate did. The loop must come back.
+			host.usageAccessGranted = true
+			poller.rearmIfChanged()
+			runCurrent()
+			assertEquals(1, host.foregroundTicks)
 		}
 
 	@Test
 	fun `an unchanged plan does not restart a running loop`() =
-		runBlocking {
+		runTest {
 			val host = FakeHost(prefs(), isScreenOn = true, usageAccessGranted = true)
-			val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-			try {
-				val poller = OverlayPoller(scope, host)
-				poller.rearmIfChanged()
-				withTimeout(2_000) {
-					while (host.bandwidthTicks == 0) delay(5)
-				}
-				val ticks = host.bandwidthTicks
+			val poller = OverlayPoller(backgroundScope, host)
 
-				poller.rearmIfChanged()
-				poller.rearmIfChanged()
-				// A restart would tick immediately; the live loop waits a full second.
-				delay(300)
-				assertEquals(ticks, host.bandwidthTicks)
-			} finally {
-				scope.cancel()
-			}
+			poller.rearmIfChanged()
+			runCurrent()
+			assertEquals(1, host.bandwidthTicks)
+
+			poller.rearmIfChanged()
+			poller.rearmIfChanged()
+			runCurrent()
+			assertEquals("a restart would tick again", 1, host.bandwidthTicks)
+
+			// The live loop keeps its own 1 s cadence.
+			advanceTimeBy(1_000)
+			runCurrent()
+			assertEquals(2, host.bandwidthTicks)
 		}
 
 	@Test
 	fun `turning the blacklist off un-suppresses the bar`() =
-		runBlocking {
+		runTest {
 			val host = FakeHost(prefs(), isScreenOn = true, usageAccessGranted = true)
-			val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-			try {
-				val poller = OverlayPoller(scope, host)
-				poller.rearmIfChanged()
-				assertEquals(0, host.ensureCalls)
+			val poller = OverlayPoller(backgroundScope, host)
 
-				host.currentPrefs = prefs().copy(hideBarInApps = false)
-				poller.rearmIfChanged()
-				assertEquals(1, host.ensureCalls)
-			} finally {
-				scope.cancel()
-			}
+			poller.rearmIfChanged()
+			assertEquals(0, host.ensureCalls)
+
+			host.currentPrefs = prefs().copy(hideBarInApps = false)
+			poller.rearmIfChanged()
+			assertEquals(1, host.ensureCalls)
 		}
 }

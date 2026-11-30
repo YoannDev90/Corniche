@@ -155,4 +155,5 @@ dependencies {
 	implementation(libs.provider)
 
 	testImplementation(libs.junit)
+	testImplementation(libs.kotlinx.coroutines.test)
 }
