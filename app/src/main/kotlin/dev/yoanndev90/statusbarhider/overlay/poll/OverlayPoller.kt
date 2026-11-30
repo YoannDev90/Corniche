@@ -46,6 +46,26 @@ internal class OverlayPoller(
 	private val plan: PollPlanner.Plan
 		get() = PollPlanner.plan(host.currentPrefs, host.isScreenOn)
 
+	/** Plan the loops were last armed from; null until the first [rearmIfChanged]. */
+	private var armed: PollPlanner.Plan? = null
+
+	/**
+	 * Re-arms only the loops whose plan changed. The service calls this on every
+	 * prefs emission, and sliders emit per frame: restarting all four there would
+	 * issue a telephony / UsageStats read per frame for nothing. Screen transitions
+	 * keep calling the `schedule*` helpers directly, because they have to restart
+	 * the loops [cancelAll] dropped.
+	 */
+	fun rearmIfChanged() {
+		val next = plan
+		val changed = PollPlanner.changedLoops(armed, next)
+		armed = next
+		if (PollPlanner.Loop.BANDWIDTH in changed) scheduleBandwidth()
+		if (PollPlanner.Loop.BURN_IN in changed) scheduleBurnIn()
+		if (PollPlanner.Loop.FOREGROUND in changed) scheduleForegroundPoll()
+		if (PollPlanner.Loop.MOBILE in changed) scheduleMobile()
+	}
+
 	/** Drops every loop. The screen-off path uses it; destroy cancels the scope. */
 	fun cancelAll() {
 		pollJob?.cancel()

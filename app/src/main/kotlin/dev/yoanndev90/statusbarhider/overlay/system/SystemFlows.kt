@@ -79,7 +79,7 @@ internal fun Context.systemSettingsFlow(handler: Handler): Flow<Unit> =
 /** Torch on/off per camera id; the collection's cancel unregisters it. */
 internal fun Context.torchFlow(handler: Handler): Flow<Pair<String, Boolean>> =
 	callbackFlow {
-		val cm = getSystemService(CameraManager::class.java) ?: return@callbackFlow
+		val cm = getSystemService(CameraManager::class.java)
 		val cb =
 			object : CameraManager.TorchCallback() {
 				override fun onTorchModeChanged(
@@ -89,15 +89,21 @@ internal fun Context.torchFlow(handler: Handler): Flow<Pair<String, Boolean>> =
 					trySend(cameraId to enabled)
 				}
 			}
-		try {
-			cm.registerTorchCallback(cb, handler)
-		} catch (e: Exception) {
-			// No torch (or a restricted camera service): fail loud instead of a
-			// flow that just never emits.
-			Log.w(TAG, "registerTorchCallback", e)
-			return@callbackFlow
+		// A missing or restricted camera service means a torch this app cannot
+		// observe, not a crash. The awaitClose below stays unconditional:
+		// callbackFlow throws when the builder returns without it.
+		var registered = false
+		if (cm != null) {
+			try {
+				cm.registerTorchCallback(cb, handler)
+				registered = true
+			} catch (e: Exception) {
+				Log.w(TAG, "registerTorchCallback", e)
+			}
 		}
-		awaitClose { runSafely(this@torchFlow) { cm.unregisterTorchCallback(cb) } }
+		awaitClose {
+			if (registered) runSafely(this@torchFlow) { cm?.unregisterTorchCallback(cb) }
+		}
 	}
 
 /** Default network changes; the collection's cancel unregisters it. */

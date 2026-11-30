@@ -41,6 +41,7 @@ import dev.yoanndev90.statusbarhider.overlay.system.torchFlow
 import dev.yoanndev90.statusbarhider.overlay.widgets.OverlayBar
 import dev.yoanndev90.statusbarhider.overlay.window.OverlayWindow
 import dev.yoanndev90.statusbarhider.overlay.window.SharedBar
+import dev.yoanndev90.statusbarhider.overlay.window.barVisible
 import dev.yoanndev90.statusbarhider.overlay.window.startOverlayForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -337,13 +338,17 @@ class StatusBarOverlayService :
 
 	private fun onPrefsChanged(next: OverlayPrefs) {
 		prefs = next
+		if (!next.enabled) {
+			// The switch owns this service: one that survived its stop (sticky
+			// restart, refused stopService) must not keep a window or polls alive.
+			stopSelf()
+			return
+		}
 		// Re-evaluates flags *and* the lock-screen teardown below.
 		syncWindowAttachment()
 		if (next.showMedia) mediaSessions.ensure(notifListenerComponent())
-		poller.scheduleBandwidth()
-		poller.scheduleBurnIn()
-		poller.scheduleForegroundPoll()
-		poller.scheduleMobile()
+		// Sliders emit per frame: only the loops whose plan changed are re-armed.
+		poller.rearmIfChanged()
 		// Trailing-edge debounce: a slider drag calls this per frame, and
 		// refreshAll() itself runs six widget updates.
 		refreshJob?.cancel()
@@ -527,11 +532,12 @@ class StatusBarOverlayService :
 	 * this service then publishes state and keeps its own window down.
 	 */
 	private fun syncWindowAttachment() {
-		val show = !suppressed && !(barState.locked && !prefs.showOnLockScreen)
-		window.sync(show && !SharedBar.a11yHost.value)
-		// Published right where the window is decided, so the flag a screen
-		// reads cannot drift from the bar that is actually on screen.
-		_visible.value = show
+		val show = barVisible(prefs, locked = barState.locked, suppressed = suppressed)
+		val hosted = SharedBar.a11yHost.value
+		window.sync(show && !hosted)
+		// "Visible" describes the bar on screen, not the bar that was asked for:
+		// the a11y host draws its own window, otherwise ours must have attached.
+		_visible.value = show && (hosted || window.view != null)
 	}
 
 	/**

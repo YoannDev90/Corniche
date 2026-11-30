@@ -42,4 +42,28 @@ object PollPlanner {
 			foreground = prefs.hideBarInApps && prefs.hiddenApps.isNotEmpty() && screenOn,
 			burnIn = prefs.burnInMin > 0 && screenOn
 		)
+
+	/** One conditional loop, named so a re-arm can target it. */
+	enum class Loop {
+		BANDWIDTH,
+		MOBILE,
+		FOREGROUND,
+		BURN_IN
+	}
+
+	/**
+	 * Loops to restart when [next] replaces [previous]; a null [previous] (nothing
+	 * armed yet) returns every loop. An unchanged plan returns none: a slider drag
+	 * emits per frame, and restarting a binder poll per frame buys nothing.
+	 */
+	fun changedLoops(
+		previous: Plan?,
+		next: Plan
+	): Set<Loop> =
+		buildSet {
+			if (previous?.bandwidth != next.bandwidth) add(Loop.BANDWIDTH)
+			if (previous?.mobile != next.mobile) add(Loop.MOBILE)
+			if (previous?.foreground != next.foreground) add(Loop.FOREGROUND)
+			if (previous?.burnIn != next.burnIn) add(Loop.BURN_IN)
+		}
 }

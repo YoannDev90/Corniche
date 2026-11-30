@@ -81,4 +81,32 @@ class PollPlannerTest {
 		assertTrue(PollPlanner.plan(OverlayPrefs().copy(burnInMin = 1), screenOn = true).burnIn)
 		assertFalse(PollPlanner.plan(OverlayPrefs().copy(burnInMin = 1), screenOn = false).burnIn)
 	}
+
+	@Test
+	fun `the first plan arms every loop`() {
+		val plan = PollPlanner.plan(everythingOn(), screenOn = true)
+		assertEquals(
+			setOf(PollPlanner.Loop.BANDWIDTH, PollPlanner.Loop.MOBILE, PollPlanner.Loop.FOREGROUND, PollPlanner.Loop.BURN_IN),
+			PollPlanner.changedLoops(null, plan)
+		)
+	}
+
+	@Test
+	fun `an unchanged plan re-arms nothing`() {
+		val plan = PollPlanner.plan(everythingOn(), screenOn = true)
+		assertTrue(PollPlanner.changedLoops(plan, plan).isEmpty())
+	}
+
+	@Test
+	fun `only the loops whose plan changed are re-armed`() {
+		val on = PollPlanner.plan(everythingOn(), screenOn = true)
+		val noBandwidth = PollPlanner.plan(everythingOn().copy(showBandwidth = false), screenOn = true)
+		assertEquals(setOf(PollPlanner.Loop.BANDWIDTH), PollPlanner.changedLoops(on, noBandwidth))
+
+		val screenOff = PollPlanner.plan(everythingOn(), screenOn = false)
+		assertEquals(
+			setOf(PollPlanner.Loop.BANDWIDTH, PollPlanner.Loop.MOBILE, PollPlanner.Loop.FOREGROUND, PollPlanner.Loop.BURN_IN),
+			PollPlanner.changedLoops(on, screenOff)
+		)
+	}
 }

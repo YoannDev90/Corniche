@@ -14,6 +14,7 @@ import dev.yoanndev90.statusbarhider.data.OverlayPrefsRepository
 import dev.yoanndev90.statusbarhider.overlay.widgets.OverlayBar
 import dev.yoanndev90.statusbarhider.overlay.window.OverlayWindow
 import dev.yoanndev90.statusbarhider.overlay.window.SharedBar
+import dev.yoanndev90.statusbarhider.overlay.window.barVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,9 +96,7 @@ class LockScreenOverlayService : AccessibilityService() {
 	 */
 	private fun shouldAttach(): Boolean {
 		val s = SharedBar.barState.value
-		return prefsState.value.enabled &&
-			!SharedBar.suppressed.value &&
-			!(s.locked && !prefsState.value.showOnLockScreen) &&
+		return barVisible(prefsState.value, locked = s.locked, suppressed = SharedBar.suppressed.value) &&
 			(s.locked || !SharedBar.shadeOpen.value)
 	}
 
