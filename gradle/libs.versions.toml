@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 activity = "1.13.0"
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 api = "13.1.5"
 composeBom = "2026.09.00"
 detekt = "1.23.8"
